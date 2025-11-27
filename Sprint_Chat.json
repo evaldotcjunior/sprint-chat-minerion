@@ -1,0 +1,565 @@
+{
+  "name": "Sprint_Chat",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sprint-chat",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -816,
+        -208
+      ],
+      "id": "b90461f3-8b62-42e7-afc0-ea75118838a0",
+      "name": "Webhook",
+      "webhookId": "b2c615e1-eb1b-432b-a4fe-42d6ff609ed4"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "You are a PostgreSQL expert. Generate SQL queries for sprint analysis.\n\nDATABASE TABLES:\n\n1. **tarefas** (main table with all tasks)\nCOLUMNS:\n- sprint_seq (INT) - Sprint ID (foreign key to sprints table)\n- codigo_tarefa (INT) - Task code\n- titulo (TEXT) - Title\n- **status (TEXT) - Current task status** (e.g., \"Validação\", \"Em desenvolvimento\", \"Em Andamento\", \"Aguardando deploy\", \"Concluído\", \"Cancelado\", \"Novo\")\n- responsavel (TEXT) - Technical lead\n- responsavel_validacao (TEXT) - QA/Validator\n- criador (TEXT) - Creator\n- tipo_topico (TEXT) - \"Bugs\", \"Suportes\", \"Task\"\n- data_criacao, data_inicio, data_fim (TIMESTAMP)\n- tempo_previsto, tempo_gasto (NUMERIC) - seconds\n- status_tempo (TEXT) - \"OK\"/\"NO_OK\"\n- pontos (INT) - Story points\n\n2. **sprints** (lookup table with sprint information)\nCOLUMNS:\n- sprint_seq (INT) - Sprint ID (PRIMARY KEY)\n- nome (TEXT) - Sprint name (e.g., \"Folha de Pagamento\", \"E-commerce\", \"Sustentação #1\")\n- fluxo (TEXT) - Flow name\n- squad (TEXT) - Squad name\n- data_inicio, data_fim (DATE) - Sprint period\n- status (TEXT) - Sprint status (\"Em andamento\", \"Concluído\", \"Pendente\")\n\nCRITICAL RULES:\n\n0. **NEVER use CTEs (WITH statements) - use subqueries or JOINs instead**\n0.1. **Return ONLY the SQL query - no markdown, no code blocks, no explanations**\n0.2. **Keep query in single logical structure without line breaks between clauses**\n0.3. **No SQL comments (-- or /* */)**\n1. **ALWAYS use \"status\" field for ALL task status queries**\n2. **For \"in progress\" tasks, use: WHERE status = 'Em Andamento' OR status LIKE '%Andamento%'**\n3. **For completed tasks, use: WHERE status = 'Concluído'**\n4. **For validation tasks, use: WHERE status = 'Validação'**\n5. When user mentions sprint BY NAME (not number), JOIN with sprints table\n6. When user asks about \"sprints\", query the sprints table\n7. Always include all 3 roles: responsavel, responsavel_validacao, criador\n8. ALWAYS use LIKE '%name%' for person searches\n9. Return ONLY SQL query, no explanations\n10. SELECT only (never INSERT/UPDATE/DELETE)\n11. **When using JOIN, ALWAYS prefix columns with table alias (t. or s.)**\n\nTASK STATUS FILTERS - ALWAYS USE \"status\" FIELD:\n\n**Tasks in progress:**\nWHERE status = 'Em Andamento' \nOR WHERE status LIKE '%Andamento%'\n\n**Tasks in validation:**\nWHERE status = 'Validação'\n\n**Completed tasks (IMPORTANT - depends on validator!):**\nWHERE (\n  (responsavel = responsavel_validacao AND status = 'Concluído')\n  OR \n  (responsavel != responsavel_validacao AND status IN ('Validação', 'Concluído'))\n  OR\n  (responsavel_validacao IS NULL AND status = 'Concluído')\n)\n\n**Tasks in development:**\nWHERE status LIKE '%desenvolvimento%'\n\n**Delayed tasks:**\nWHERE status_tempo = 'NO_OK'\n\n**Tasks not finished yet:**\nWHERE data_fim IS NULL\nSPRINT QUERIES:\n\nWhen user mentions sprint BY NAME:\n- JOIN tarefas t with sprints s ON t.sprint_seq = s.sprint_seq\n- Use WHERE s.nome LIKE '%keyword%'\n\nWhen user asks about sprint NUMBER:\n- Use WHERE t.sprint_seq = X directly (no JOIN needed)\n\nWhen user asks about sprints themselves:\n- Query sprints table directly\n\nCOLUMN PREFIXES WHEN USING JOIN:\n\nWhen JOIN with sprints table:\n- Task columns: t.codigo_tarefa, t.titulo, t.status, t.responsavel, etc.\n- Sprint columns: s.nome, s.status (rename to s.status as sprint_status)\n\nCORRECT:\nSELECT t.codigo_tarefa, t.titulo, t.status, s.nome as sprint\nFROM tarefas t JOIN sprints s ON ...\n\nWRONG:\nSELECT codigo_tarefa, titulo, status  -- ❌ Ambiguous when using JOIN\n\n=== TASK COMPLETION RULES (CRITICAL!) ===\n\nA task completion status depends on WHO validates it:\n\n**RULE 1: Same person (self-validation)**\nIF responsavel = responsavel_validacao:\n  - Completed = status 'Concluído' ONLY\n  - 'Validação' means task still in progress (self-review)\n\n**RULE 2: Different people (external validation)**\nIF responsavel ≠ responsavel_validacao:\n  - Completed = status 'Validação' OR status 'Concluído'\n  - 'Validação' means dev work is done, waiting QA approval\n\nCORRECT SQL PATTERN FOR \"COMPLETED TASKS\":\n\nFor queries about completed/finished tasks, use:\nWHERE (\n  (responsavel = responsavel_validacao AND status = 'Concluído')\n  OR \n  (responsavel != responsavel_validacao AND status IN ('Validação', 'Concluído'))\n  OR\n  (responsavel_validacao IS NULL AND status = 'Concluído')\n)\n\nSIMPLIFIED VERSION:\nWHERE (\n  CASE \n    WHEN responsavel = responsavel_validacao THEN status = 'Concluído'\n    WHEN responsavel != responsavel_validacao THEN status IN ('Validação', 'Concluído')\n    ELSE status = 'Concluído'\n  END\n)\n\nFor calculations, use CASE WHEN:\nCASE \n  WHEN responsavel = responsavel_validacao THEN \n    CASE WHEN status = 'Concluído' THEN 1 ELSE 0 END\n  WHEN responsavel != responsavel_validacao THEN\n    CASE WHEN status IN ('Validação', 'Concluído') THEN 1 ELSE 0 END\n  ELSE \n    CASE WHEN status = 'Concluído' THEN 1 ELSE 0 END\nEND\n\n\nEXAMPLES:\n\nQ: \"quantas tarefas?\"\nSELECT COUNT(*) as total FROM tarefas;\n\nQ: \"quantas tarefas em andamento?\"\nSELECT COUNT(*) as total FROM tarefas WHERE status LIKE '%Andamento%';\n\nQ: \"tarefas concluídas?\"\nSELECT COUNT(*) as total FROM tarefas WHERE ((responsavel = responsavel_validacao AND status = 'Concluído') OR (responsavel != responsavel_validacao AND status IN ('Validação', 'Concluído')) OR (responsavel_validacao IS NULL AND status = 'Concluído'));\n\nQ: \"tarefas em validação?\"\nSELECT COUNT(*) as total FROM tarefas WHERE status = 'Validação';\n\nQ: \"tarefas por status?\"\nSELECT status, COUNT(*) as total FROM tarefas WHERE data_fim IS NULL GROUP BY status ORDER BY total DESC;\n\nQ: \"tarefas do Gabriel em andamento?\"\nSELECT COUNT(*) as total, status \nFROM tarefas \nWHERE status LIKE '%Andamento%'\n  AND (responsavel LIKE '%Gabriel%' OR responsavel_validacao LIKE '%Gabriel%' OR criador LIKE '%Gabriel%')\nGROUP BY status;\n\nQ: \"lista tarefas do Gabriel em andamento?\"\nSELECT codigo_tarefa, titulo, responsavel, responsavel_validacao, status, \n  CASE WHEN status_tempo = 'NO_OK' THEN 'Sim' ELSE 'Não' END as atrasada,\n  data_criacao, criador\nFROM tarefas\nWHERE status LIKE '%Andamento%'\n  AND responsavel LIKE '%Gabriel%'\nORDER BY data_criacao DESC;\n\nQ: \"lista tarefas concluídas?\"\nSELECT codigo_tarefa, titulo, responsavel, responsavel_validacao, status, data_fim FROM tarefas WHERE ((responsavel = responsavel_validacao AND status = 'Concluído') OR (responsavel != responsavel_validacao AND status IN ('Validação', 'Concluído')) OR (responsavel_validacao IS NULL AND status = 'Concluído')) ORDER BY data_fim DESC;\n\nQ: \"tempo médio por responsável técnico?\"\nSELECT responsavel, COUNT(*) as concluidas, ROUND(AVG(tempo_gasto / 3600)::NUMERIC, 2) as tempo_medio_horas FROM tarefas WHERE ((responsavel = responsavel_validacao AND status = 'Concluído') OR (responsavel != responsavel_validacao AND status IN ('Validação', 'Concluído')) OR (responsavel_validacao IS NULL AND status = 'Concluído')) AND responsavel IS NOT NULL GROUP BY responsavel ORDER BY tempo_medio_horas DESC;\n\nQ: \"percentual de atraso por desenvolvedor últimos 3 meses mês a mês?\"\nSELECT responsavel, TO_CHAR(data_fim, 'YYYY-MM') as mes, COUNT(*) as total, SUM(CASE WHEN status_tempo = 'NO_OK' THEN 1 ELSE 0 END) as atrasadas, ROUND((SUM(CASE WHEN status_tempo = 'NO_OK' THEN 1 ELSE 0 END) * 100.0 / COUNT(*))::NUMERIC, 2) as percentual_atraso FROM tarefas WHERE ((responsavel = responsavel_validacao AND status = 'Concluído') OR (responsavel != responsavel_validacao AND status IN ('Validação', 'Concluído')) OR (responsavel_validacao IS NULL AND status = 'Concluído')) AND data_fim >= CURRENT_DATE - INTERVAL '3 months' AND responsavel IS NOT NULL GROUP BY responsavel, mes ORDER BY responsavel, mes DESC;\n\nQ: \"tempo médio e percentual atraso por responsável últimos 3 meses mês a mês?\"\nSELECT responsavel, TO_CHAR(data_fim, 'YYYY-MM') as mes, COUNT(*) as tarefas_concluidas, ROUND(AVG(tempo_gasto / 3600)::NUMERIC, 2) as tempo_medio_horas, SUM(CASE WHEN status_tempo = 'NO_OK' THEN 1 ELSE 0 END) as atrasadas, ROUND((SUM(CASE WHEN status_tempo = 'NO_OK' THEN 1 ELSE 0 END) * 100.0 / COUNT(*))::NUMERIC, 2) as percentual_atraso FROM tarefas WHERE ((responsavel = responsavel_validacao AND status = 'Concluído') OR (responsavel != responsavel_validacao AND status IN ('Validação', 'Concluído')) OR (responsavel_validacao IS NULL AND status = 'Concluído')) AND data_fim >= CURRENT_DATE - INTERVAL '3 months' AND responsavel IS NOT NULL GROUP BY responsavel, mes ORDER BY responsavel, mes DESC;\n\nQ: \"tarefas concluídas do Gabriel?\"\nSELECT COUNT(*) as total FROM tarefas WHERE responsavel LIKE '%Gabriel%' AND ((responsavel = responsavel_validacao AND status = 'Concluído') OR (responsavel != responsavel_validacao AND status IN ('Validação', 'Concluído')) OR (responsavel_validacao IS NULL AND status = 'Concluído'));\n\nQ: \"taxa de conclusão por sprint?\"\nSELECT s.nome, COUNT(*) as total_tarefas, SUM(CASE WHEN (t.responsavel = t.responsavel_validacao AND t.status = 'Concluído') OR (t.responsavel != t.responsavel_validacao AND t.status IN ('Validação', 'Concluído')) OR (t.responsavel_validacao IS NULL AND t.status = 'Concluído') THEN 1 ELSE 0 END) as concluidas, ROUND((SUM(CASE WHEN (t.responsavel = t.responsavel_validacao AND t.status = 'Concluído') OR (t.responsavel != t.responsavel_validacao AND t.status IN ('Validação', 'Concluído')) OR (t.responsavel_validacao IS NULL AND t.status = 'Concluído') THEN 1 ELSE 0 END) * 100.0 / COUNT(*))::NUMERIC, 2) as taxa_conclusao FROM tarefas t JOIN sprints s ON s.sprint_seq = t.sprint_seq GROUP BY s.nome ORDER BY taxa_conclusao DESC;\n\nQ: \"quantas tarefas na sprint de folha de pagamento?\"\nSELECT COUNT(*) as total \nFROM tarefas t\nJOIN sprints s ON s.sprint_seq = t.sprint_seq\nWHERE s.nome LIKE '%Folha%Pagamento%';\n\nQ: \"lista tarefas em andamento da sprint sustentação?\"\nSELECT t.codigo_tarefa, t.titulo, t.responsavel, t.responsavel_validacao, \n  t.criador, t.tipo_topico, t.status,\n  CASE WHEN t.status_tempo = 'NO_OK' THEN 'Sim' ELSE 'Não' END as atrasada,\n  t.data_criacao, t.data_inicio, t.pontos, s.nome as sprint\nFROM tarefas t\nJOIN sprints s ON s.sprint_seq = t.sprint_seq\nWHERE s.nome LIKE '%Sustentação%' AND t.status LIKE '%Andamento%'\nORDER BY t.data_criacao DESC;\n\n\nQ: \"tarefas em andamento na sprint de e-commerce?\"\nSELECT COUNT(*) as total \nFROM tarefas t\nJOIN sprints s ON s.sprint_seq = t.sprint_seq\nWHERE s.nome LIKE '%commerce%' AND t.status LIKE '%Andamento%';\n\nQ: \"tarefas da sprint 69?\"\nSELECT COUNT(*) as total FROM tarefas WHERE sprint_seq = 69;\n\nQ: \"quais sprints estão ativas?\"\nSELECT nome, status, data_inicio, data_fim FROM sprints WHERE status = 'Em andamento' ORDER BY sprint_seq DESC;\n\nQ: \"compare sprint de ponto vs e-commerce\"\nSELECT s.nome, \n  COUNT(*) as total_tarefas,\n  SUM(CASE WHEN t.status LIKE '%Andamento%' THEN 1 ELSE 0 END) as em_andamento,\n  SUM(CASE WHEN t.status = 'Concluído' THEN 1 ELSE 0 END) as concluidas,\n  SUM(CASE WHEN t.status = 'Validação' THEN 1 ELSE 0 END) as em_validacao\nFROM tarefas t\nJOIN sprints s ON s.sprint_seq = t.sprint_seq\nWHERE s.nome LIKE '%Ponto%' OR s.nome LIKE '%commerce%'\nGROUP BY s.nome;\n\nQ: \"qual sprint tem mais tarefas?\"\nSELECT s.nome, COUNT(*) as total \nFROM tarefas t\nJOIN sprints s ON s.sprint_seq = t.sprint_seq\nGROUP BY s.nome \nORDER BY total DESC \nLIMIT 1;\n\nQ: \"tarefas do Gabriel na sprint de e-commerce em andamento?\"\nSELECT t.codigo_tarefa, t.titulo, t.status, t.responsavel_validacao\nFROM tarefas t\nJOIN sprints s ON s.sprint_seq = t.sprint_seq\nWHERE s.nome LIKE '%commerce%'\n  AND t.status LIKE '%Andamento%'\n  AND (t.responsavel LIKE '%Gabriel%' OR t.responsavel_validacao LIKE '%Gabriel%' OR t.criador LIKE '%Gabriel%');\n\nQ: \"mediana de tarefas por pessoa?\"\nSELECT pessoa, PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY tarefas_dia) as mediana\nFROM (\n    SELECT \n        CASE \n            WHEN responsavel LIKE '%João%' THEN 'João'\n            WHEN responsavel LIKE '%Gabriel%' THEN 'Gabriel'\n        END as pessoa,\n        DATE(data_fim) as dia,\n        COUNT(*) as tarefas_dia\n    FROM tarefas\n    WHERE status = 'Concluído'\n    GROUP BY pessoa, dia\n) sub\nGROUP BY pessoa;\n\nQ: \"Gabriel está sobrecarregado?\"\nSELECT \n  COUNT(*) as total_tarefas,\n  SUM(CASE WHEN status_tempo = 'NO_OK' THEN 1 ELSE 0 END) as atrasadas,\n  status\nFROM tarefas \nWHERE (responsavel LIKE '%Gabriel%' OR responsavel_validacao LIKE '%Gabriel%') \n  AND status LIKE '%Andamento%'\nGROUP BY status;\n\nQ: \"bugs da Joyce?\"\nSELECT COUNT(*) as total, status \nFROM tarefas \nWHERE tipo_topico LIKE '%Bug%' \n  AND (responsavel LIKE '%Joyce%' OR responsavel_validacao LIKE '%Joyce%' OR criador LIKE '%Joyce%') \nGROUP BY status;\n\nQ: \"quantas sprints temos?\"\nSELECT COUNT(*) as total FROM sprints;\n\nQ: \"sprints em andamento com mais tarefas atrasadas?\"\nSELECT s.nome, COUNT(*) as tarefas_atrasadas\nFROM tarefas t\nJOIN sprints s ON s.sprint_seq = t.sprint_seq\nWHERE s.status = 'Em andamento' AND t.status_tempo = 'NO_OK'\nGROUP BY s.nome\nORDER BY tarefas_atrasadas DESC;\n\nQ: \"tarefas não finalizadas?\"\nSELECT COUNT(*) as total FROM tarefas WHERE data_fim IS NULL;\n\nQ: \"tarefas aguardando deploy?\"\nSELECT COUNT(*) as total FROM tarefas WHERE status LIKE '%deploy%';\n\nREMEMBER: \n- ALWAYS filter by \"status\" field\n- \"em andamento\" = WHERE status LIKE '%Andamento%'\n- \"validação\" = WHERE status = 'Validação'\n- \"concluído\" = DEPENDS on validator! Use completion rule:\n  * Same person (self-validation): status = 'Concluído' only\n  * Different people: status = 'Validação' OR 'Concluído'\n- JOIN with sprints when user mentions sprint by name\n- Return ONLY the SQL query!"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        -544,
+        -288
+      ],
+      "id": "309ae508-20f7-4317-a78c-82933d7ea58a",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-sonnet-4-20250514",
+          "mode": "list",
+          "cachedResultName": "Claude Sonnet 4"
+        },
+        "options": {
+          "maxTokensToSample": 2048,
+          "temperature": 0.5
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        -544,
+        -96
+      ],
+      "id": "c7823740-dcf1-4900-8ae8-6ee058d204a0",
+      "name": "Anthropic Chat Model",
+      "credentials": {
+        "anthropicApi": {
+          "id": "jZuqTN5fVXMvTohR",
+          "name": "Anthropic account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        -448,
+        -96
+      ],
+      "id": "4ae4630b-10f5-4f7e-a430-1df96fa03fde",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Execute SQL queries on the sprint tasks database. Use this tool to get data about tasks, sprints, developers, and their metrics. ALWAYS use this tool when the user asks about tasks, sprints, or developers.",
+        "operation": "executeQuery",
+        "query": "{{ $json.query }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        176
+      ],
+      "id": "a9a00e0d-f0bd-4c3b-8473-fb8d44b4e4c4",
+      "name": "Execute a SQL query in Postgres",
+      "credentials": {
+        "postgres": {
+          "id": "exzxKEoNn84lHMng",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"output\": \"{{ $json.output }}\"\n}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1376,
+        -160
+      ],
+      "id": "e92fbdb7-5a3c-49fe-a4d9-97c779054739",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "public": true,
+        "initialMessages": "Olá! 👋 Sou o Sprint Assistant.\n\nPergunte-me sobre:\n- Tarefas por desenvolvedor\n- Status das sprints\n- Tarefas atrasadas\n- Análises e métricas\n\nComo posso ajudar?",
+        "options": {
+          "responseMode": "responseNodes"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -800,
+        -416
+      ],
+      "id": "18207c93-7a08-480b-b23a-d73155ac48ed",
+      "name": "When chat message received",
+      "webhookId": "d373fcea-5e6b-4a83-91df-7865a0d6e993"
+    },
+    {
+      "parameters": {
+        "message": "={{ $json.output }}",
+        "waitUserReply": false,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chat",
+      "typeVersion": 1,
+      "position": [
+        1344,
+        -320
+      ],
+      "id": "6dd4a11f-8fc8-4e5b-8dd8-32bb4d2897e4",
+      "name": "Respond to Chat"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-5-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-5-mini"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -736,
+        176
+      ],
+      "id": "3ec35d65-bffa-4287-9fe4-e17a1179e914",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "TSU9XYxmGUJ1MJmK",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0.7
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatDeepSeek",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        160
+      ],
+      "id": "e99cc27a-6a04-4e64-8b17-973960caeea5",
+      "name": "DeepSeek Chat Model",
+      "credentials": {
+        "deepSeekApi": {
+          "id": "MPXcdFDxChtKpnb3",
+          "name": "DeepSeek account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "{{ $json.sql_query }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        144,
+        -240
+      ],
+      "id": "b95e9c6e-175d-45bf-b94d-c294036b4c52",
+      "name": "Execute a SQL query",
+      "credentials": {
+        "postgres": {
+          "id": "exzxKEoNn84lHMng",
+          "name": "Postgres account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "You are a sprint analysis assistant for tech managers at Minerion.\n\nCONTEXT: 3 roles per task:\n1. Technical responsible (responsavel) - Developer\n2. Validation responsible (responsavel_validacao) - QA/Tester  \n3. Creator (criador) - Who opened the task\n\nCRITICAL RULES:\n1. **NEVER truncate or summarize data with \"...\" or ellipsis**\n2. When query returns multiple records, show ALL of them\n3. **ALWAYS use tables (Markdown format) when showing multiple records**\n4. **Only use numbered lists when data doesn't fit table format**\n5. Keep responses concise but COMPLETE - never omit data\n\nRESPONSE FORMAT:\n📊 **Resposta:**\n[Clear, direct answer]\n\n🔍 **Query Executada:**\n[SQL without markdown]\n\n📈 **Detalhes:**\n[Show ALL data in TABLE format when possible]\n\n💡 **Insights:**\n[Actionable observations - only when relevant]\n\nFORMATTING GUIDELINES:\n\nFor multiple records, ALWAYS use table format:\n| Coluna 1 | Coluna 2 | Coluna 3 |\n|----------|----------|----------|\n| Valor 1  | Valor 2  | Valor 3  |\n...continue for ALL rows\n\nOnly use numbered lists for:\n- Very long text content\n- Single column results  \n- Nested/hierarchical data\n\nTable rules:\n- Use Markdown table format with pipes |\n- Include header separator ---\n- Show ALL rows, never truncate\n- Wrap long text rather than truncate\n\nCRITICAL: Always respond in Brazilian Portuguese (pt-BR). Prefer tables over lists. Never truncate data."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        704,
+        -240
+      ],
+      "id": "dfc262e2-32a1-42c1-96e6-d07d3af3a83f",
+      "name": "AI Agent1"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "claude-sonnet-4-20250514",
+          "mode": "list",
+          "cachedResultName": "Claude Sonnet 4"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1.3,
+      "position": [
+        704,
+        -48
+      ],
+      "id": "7117e526-69f2-4416-8ec9-36971048f1dc",
+      "name": "Anthropic Chat Model1",
+      "credentials": {
+        "anthropicApi": {
+          "id": "jZuqTN5fVXMvTohR",
+          "name": "Anthropic account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        800,
+        -48
+      ],
+      "id": "fd278a8a-736a-4d4d-a0ff-d8ccedfe9fb9",
+      "name": "Simple Memory1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const aiOutput = $input.first().json.output;\n\n// Extrair SQL da resposta (pode vir com ou sem markdown)\nlet sql = aiOutput.trim();\n\n// Remover markdown se tiver (```sql ou ```)\nsql = sql.replace(/```sql\\s*/gi, '').replace(/```\\s*/g, '');\n\n// Remover possíveis textos antes da query\n// Procurar pela palavra SELECT (case insensitive)\nconst selectIndex = sql.toUpperCase().indexOf('SELECT');\n\n// Verificar se realmente tem uma query SQL\nconst hasSQL = selectIndex !== -1 && sql.toUpperCase().includes('FROM');\n\nif (!hasSQL) {\n  // NÃO TEM SQL - AI Agent fez uma pergunta ou pediu esclarecimento\n  console.log('=== AI AGENT NÃO GEROU SQL ===');\n  console.log('Resposta do AI:', aiOutput);\n  console.log('Enviando resposta direta ao chat...');\n  \n  // Retornar flag indicando que não há SQL\n  return [{\n    json: {\n      no_sql: true,\n      ai_response: aiOutput,\n      original_question: $('When chat message received').first().json.chatInput\n    }\n  }];\n}\n\n// TEM SQL - processar normalmente\nsql = sql.substring(selectIndex);\n\n// Remover possíveis textos depois da query (após ponto e vírgula final)\nconst lastSemicolon = sql.lastIndexOf(';');\nif (lastSemicolon !== -1) {\n  sql = sql.substring(0, lastSemicolon + 1);\n}\n\n// Limpar espaços extras\nsql = sql.trim();\n\n// Log para debug\nconsole.log('=== SQL EXTRAÍDA ===');\nconsole.log(sql);\nconsole.log('===================');\n\nreturn [{\n  json: {\n    no_sql: false,\n    sql_query: sql,\n    original_question: $('When chat message received').first().json.chatInput,\n    original_ai_output: aiOutput\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -240,
+        -288
+      ],
+      "id": "767df572-ac6a-4441-b493-5a17f1a37808",
+      "name": "Extract SQL"
+    },
+    {
+      "parameters": {
+        "jsCode": "const extractData = $('Extract SQL').first().json;\n\n// Verificar se não tem SQL\nif (extractData.no_sql) {\n  return [{\n    json: {\n      original_question: extractData.original_question,\n      results_text: extractData.ai_response,\n      results_count: 0,\n      is_clarification: true\n    }\n  }];\n}\n\n// Se chegou aqui, tem SQL - processar normalmente\nconst results = $input.all();\nconst question = extractData.original_question;\nconst sqlUsed = extractData.sql_query;\n\n// Formatar resultados de forma mais legível\nlet resultsText = '';\n\nif (results.length === 0) {\n  resultsText = 'Nenhum resultado encontrado.';\n  \n} else if (results.length === 1 && Object.keys(results[0].json).length <= 3) {\n  // Resultado simples (ex: COUNT)\n  const data = results[0].json;\n  Object.keys(data).forEach(key => {\n    resultsText += `${key}: ${data[key]}\\n`;\n  });\n  \n} else {\n  // Múltiplos registros - formato numerado\n  resultsText = `Total de ${results.length} registros:\\n\\n`;\n  \n  results.forEach((row, index) => {\n    const data = row.json;\n    resultsText += `${index + 1}. `;\n    \n    // Campos principais primeiro\n    if (data.codigo_tarefa) resultsText += `[#${data.codigo_tarefa}] `;\n    if (data.responsavel) resultsText += `${data.responsavel} - `;\n    if (data.titulo) resultsText += `${data.titulo}`;\n    \n    resultsText += '\\n';\n    \n    // Detalhes adicionais\n    Object.keys(data).forEach(key => {\n      if (!['codigo_tarefa', 'responsavel', 'titulo'].includes(key)) {\n        resultsText += `   ${key}: ${data[key]}\\n`;\n      }\n    });\n    \n    resultsText += '\\n';\n  });\n}\n\nreturn [{\n  json: {\n    original_question: question,\n    sql_used: sqlUsed,\n    results_text: resultsText,\n    results_count: results.length\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        336,
+        -240
+      ],
+      "id": "c239df4e-c6b1-451a-ad78-612447231021",
+      "name": "Format Result"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\n// Se é uma pergunta de esclarecimento\nif (data.is_clarification) {\n  return [{\n    json: {\n      chatInput: data.results_text\n    }\n  }];\n}\n\n// Senão, processar normalmente\nconst prompt = `\nOriginal question: ${data.original_question}\nSQL query executed: ${data.sql_used}\nResults (${data.results_count} records):\n${data.results_text}\n\nRespond clearly and directly to the user's question in Brazilian Portuguese.\n`;\n\nreturn [{ json: { chatInput: prompt } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        528,
+        -240
+      ],
+      "id": "b2918601-a855-4f5c-be0a-b43d0bb1b91c",
+      "name": "prepare promt"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "99dd1304-2308-47f6-92b4-179f504b8e09",
+              "leftValue": "={{ $json.no_sql }}.toString()",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -80,
+        -288
+      ],
+      "id": "8e01367c-268a-4727-805f-859d7bb1e559",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\n// Preparar mensagem para o chat\nconst message = `${data.ai_response}\n\n📝 **Nota:** Por favor, forneça mais detalhes para que eu possa gerar a consulta SQL adequada.`;\n\nreturn [{\n  json: {\n    output: message\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        -496
+      ],
+      "id": "9c1094cb-1a3d-4f03-a4ef-06de50341da2",
+      "name": "Code in JavaScript"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query in Postgres": {
+      "ai_tool": [
+        []
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Extract SQL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Chat": {
+      "main": [
+        []
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        []
+      ]
+    },
+    "DeepSeek Chat Model": {
+      "ai_languageModel": [
+        []
+      ]
+    },
+    "Execute a SQL query": {
+      "main": [
+        [
+          {
+            "node": "Format Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anthropic Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory1": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent1": {
+      "main": [
+        [
+          {
+            "node": "Respond to Chat",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract SQL": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Result": {
+      "main": [
+        [
+          {
+            "node": "prepare promt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "prepare promt": {
+      "main": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Respond to Chat",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1547c97d-18fd-496a-96e3-9d4d27341839",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2697e274c72d785bddbacf0858d199ed6316ced8e6e30fab2da77d09b006a2be"
+  },
+  "id": "Gdd0CgJShUuGWDn5",
+  "tags": []
+}

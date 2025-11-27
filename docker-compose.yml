@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  sprint-chat:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: sprint-chat-minerion:latest
+    container_name: sprint-chat-minerion
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - WEBHOOK_URL=${WEBHOOK_URL}
+    env_file:
+      - .env
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/api/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"]
+      interval: 30s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+    networks:
+      - sprint-chat-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  sprint-chat-network:
+    driver: bridge

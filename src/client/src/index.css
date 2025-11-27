@@ -1,0 +1,121 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-minerion-dark text-white font-sans antialiased;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  #root {
+    @apply w-full h-screen;
+  }
+}
+
+@layer components {
+  /* Custom scrollbar */
+  .custom-scrollbar::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-track {
+    @apply bg-minerion-dark-secondary;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    @apply bg-minerion-dark-tertiary rounded-full;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+    @apply bg-gray-600;
+  }
+
+  /* Markdown styles for bot messages */
+  .markdown-content {
+    @apply text-sm leading-relaxed;
+  }
+
+  .markdown-content h1,
+  .markdown-content h2,
+  .markdown-content h3 {
+    @apply font-bold mt-4 mb-2;
+  }
+
+  .markdown-content h1 {
+    @apply text-xl;
+  }
+
+  .markdown-content h2 {
+    @apply text-lg;
+  }
+
+  .markdown-content h3 {
+    @apply text-base;
+  }
+
+  .markdown-content p {
+    @apply mb-3;
+  }
+
+  .markdown-content ul,
+  .markdown-content ol {
+    @apply ml-4 mb-3;
+  }
+
+  .markdown-content li {
+    @apply mb-1;
+  }
+
+  .markdown-content code {
+    @apply bg-minerion-dark-tertiary px-1.5 py-0.5 rounded text-minerion-lime font-mono text-xs;
+  }
+
+  .markdown-content pre {
+    @apply bg-minerion-dark-tertiary p-3 rounded-lg overflow-x-auto mb-3;
+  }
+
+  .markdown-content pre code {
+    @apply bg-transparent p-0;
+  }
+
+  /* Tabelas - Estilo elegante e responsivo */
+  .markdown-content table {
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  }
+
+  /* Destaque para células com ** (bold) */
+  .markdown-content td strong,
+  .markdown-content th strong {
+    @apply text-minerion-lime font-extrabold;
+  }
+
+  /* Scrollbar horizontal para tabelas grandes */
+  .markdown-content {
+    @apply overflow-x-auto;
+  }
+
+  .markdown-content blockquote {
+    @apply border-l-4 border-minerion-lime pl-4 italic my-3;
+  }
+
+  .markdown-content a {
+    @apply text-minerion-teal underline hover:text-minerion-lime transition-colors;
+  }
+
+  .markdown-content strong {
+    @apply font-bold text-minerion-lime;
+  }
+
+  .markdown-content em {
+    @apply italic;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}
